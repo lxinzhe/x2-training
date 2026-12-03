@@ -1,15 +1,15 @@
 # Robot Model
-## DEBUG工具
+## Debug tools
 ### xml && urdf
 ```
 python -m mujoco.viewer
 ```
-* 需要安装mujoco
+* Requires MuJoCo
 ```
 pip install mujoco
 ```
 ### urdf
-* VScode插件
+* VS Code extension
 ``` 
 # URDF Visualizer
 ```

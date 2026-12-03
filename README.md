@@ -1,60 +1,58 @@
-# 灵犀 X2 Locomotion RL 训练与验证
+# AgiBot X2 Locomotion RL Training & Validation
 
-[English](README_en.md) | **简体中文**
+> Full-stack open-source code for AgiBot X2 humanoid algorithm modules — Locomotion module
 
-> 灵犀 X2 人形机器人各算法模块全链路代码开源 —— Locomotion 模块
+The shipped model `x2_deploy_pkg/models/policy.onnx` (the default in-repo model) has passed on-robot validation across the full velocity range: \|a\| matches sim2sim expectations, no ESTOP triggered, no jitter.
 
-部署模型 `x2_deploy_pkg/models/policy.onnx`（随仓默认模型）已在全速度维度实机验证通过：\|a\| 与 sim2sim 预期吻合，未触发 ESTOP，无震颤。
-
-| 维度 | 验证范围 | 结果 |
+| Dimension | Validated range | Result |
 |---|---|---|
-| cmd_vx（前进 / 后退） | −0.3 ~ 0.5 m/s 全程 | ✅ 稳定，含静止站立与高速 |
-| cmd_vy（A/D 横移） | ±0.3 m/s | ✅ 稳定 |
-| cmd_vyaw（Q/E 转向） | ±0.2 rad/s | ✅ 稳定 |
-| 复合命令（vx + vyaw） | 上述范围内组合 | ✅ 稳定 |
-| 速度切换（连续按键调速） | 上述范围内 | ✅ 稳定 |
-| 长时间运行 | 连续运行 | ✅ 稳定 |
+| cmd_vx (forward / backward) | −0.3 ~ 0.5 m/s full range | ✅ Stable, incl. standing still & high speed |
+| cmd_vy (A/D lateral) | ±0.3 m/s | ✅ Stable |
+| cmd_vyaw (Q/E turn) | ±0.2 rad/s | ✅ Stable |
+| Composite (vx + vyaw) | combinations within the above | ✅ Stable |
+| Speed switching (continuous key adjust) | within the above | ✅ Stable |
+| Long-duration run | continuous | ✅ Stable |
 
 ---
 
-## 目录
+## Contents
 
-- [项目概述](#项目概述)
-- [快速开始](#快速开始)
-- [机器人配置](#机器人配置)
-- [技术架构](#技术架构)
-- [目录结构](#目录结构)
-- [环境依赖](#环境依赖)
-- [许可证与第三方组件](#许可证与第三方组件)
+- [Overview](#overview)
+- [Quick Start](#quick-start)
+- [Robot Configuration](#robot-configuration)
+- [Technical Architecture](#technical-architecture)
+- [Directory Structure](#directory-structure)
+- [Environment Dependencies](#environment-dependencies)
+- [License and Third-Party Components](#license-and-third-party-components)
 
 ---
 
-## 项目概述
+## Overview
 
-本项目完成了灵犀 X2（lx2501 / T2.5，29-DoF 人形）locomotion 模块的完整 RL 训练与仿真验证链路，并已上真机部署：
+This project delivers the complete RL training and simulation-validation pipeline for the AgiBot X2 (lx2501 / T2.5, 29-DoF humanoid) locomotion module, and has been deployed on the real robot:
 
 ```
-X2 URDF → Isaac Lab 配置 → PPO 训练 → ONNX 导出 → MuJoCo Sim2Sim 验证 → 实机部署
+X2 URDF → Isaac Lab config → PPO training → ONNX export → MuJoCo Sim2Sim validation → on-robot deployment
 ```
 
 ---
 
-## 快速开始
+## Quick Start
 
-> 以下为最短上手路径。
+> The shortest path to get going.
 
-### 首次安装
+### First-time install
 
-宇树 `unitree_rl_lab` 现为 `third_party/` 下的 **submodule**（只读，钉 4960b84，复用其 mdp）；灵犀 X2 代码独立成 `rl/agibot_rl_lab` 包。
+Unitree's `unitree_rl_lab` is now a **submodule** under `third_party/` (read-only, pinned at 4960b84, reusing its mdp); AgiBot X2 code is a standalone `rl/agibot_rl_lab` package.
 
 ```bash
-git clone --recursive <repo>            # 已克隆则: git submodule update --init
+git clone --recursive <repo>            # if already cloned: git submodule update --init
 conda activate isaaclab
-pip install -e third_party/unitree_rl_lab/source/unitree_rl_lab   # 宇树(只读, 复用其 mdp)
-pip install -e rl/agibot_rl_lab/source/agibot_rl_lab              # 灵犀 X2(机器人/任务/PPO/脚本)
+pip install -e third_party/unitree_rl_lab/source/unitree_rl_lab   # Unitree (read-only, reuse its mdp)
+pip install -e rl/agibot_rl_lab/source/agibot_rl_lab              # AgiBot X2 (robot/tasks/PPO/scripts)
 ```
 
-### 训练
+### Training
 
 ```bash
 conda activate isaaclab
@@ -63,92 +61,92 @@ cd ~/mc-rl/rl/agibot_rl_lab
 python scripts/rsl_rl/train.py --task Agibot-X2-29dof-Velocity --num_envs 4096 --headless
 ```
 
-训练约 15-19 小时（RTX 5090，迭代至 40k-50k，`max_iterations` 默认 50000）。checkpoint 选择与 ONNX/JIT 导出：final/latest 用 `rl/agibot_rl_lab/scripts/rsl_rl/play.py --export-only` 自动导出；选 best（按 `Train/mean_reward` 滑动平均）用 `rl/train/export_best.py`。策略网络结构 500 → 512 → 256 → 128 → 29（隐藏层 ELU）。
+Training takes ~15-19 h (RTX 5090, iterating to 40k-50k; `max_iterations` defaults to 50000). Checkpoint selection & ONNX/JIT export: for final/latest, use `rl/agibot_rl_lab/scripts/rsl_rl/play.py --export-only` (auto-export); to pick the best (by `Train/mean_reward` moving average), use `rl/train/export_best.py`. Policy network: 500 → 512 → 256 → 128 → 29 (ELU hidden layers).
 
-### MuJoCo Sim2Sim 验证
+### MuJoCo Sim2Sim validation
 
 ```bash
 conda activate isaaclab
 cd ~/mc-rl
 
-python rl/sim2sim/sim2sim_x2.py --no-fsm --cmd_vx 0.3            # 跳过 FSM，直接 RL 行走
-python rl/sim2sim/sim2sim_x2.py                                   # 完整 FSM 流程 (WASD+QE 实时键盘控制)
-MUJOCO_GL=egl python rl/sim2sim/sim2sim_x2.py --no-fsm --cmd_vx 0.3 --record sim_walk.mp4 --duration 10  # 无 GUI 录制
+python rl/sim2sim/sim2sim_x2.py --no-fsm --cmd_vx 0.3            # skip FSM, go straight to RL walking
+python rl/sim2sim/sim2sim_x2.py                                   # full FSM flow (WASD+QE real-time keyboard control)
+MUJOCO_GL=egl python rl/sim2sim/sim2sim_x2.py --no-fsm --cmd_vx 0.3 --record sim_walk.mp4 --duration 10  # headless recording
 ```
 
-默认模型为随仓部署模型 `x2_deploy_pkg/models/policy.onnx`（由 `x2_config/sim/sim_config.py` 的 `ONNX_PATH` 指定）；如需评估某次训练导出的模型，显式传 `--onnx <run>/exported/policy.onnx`。验收核心判据：cmd_vx=0.2 时 10s 产生米级位移（实速约 0.16 m/s）、稳态 \|a\| 约 3.2–3.7、pelvis 高度稳定在 0.68 附近。`sim2sim_x2.py` 另支持外力抗扰（`I/J/K/L/U` + `1`–`5`）与 IMU pitch 偏置（`--imu_pitch_bias`）两类保真度测试。
+The default model is the shipped deployment model `x2_deploy_pkg/models/policy.onnx` (set by `ONNX_PATH` in `x2_config/sim/sim_config.py`); to evaluate a model exported from a specific training run, pass `--onnx <run>/exported/policy.onnx` explicitly. Acceptance criteria: at cmd_vx=0.2, ~meter-scale displacement over 10 s (actual ~0.16 m/s), steady-state \|a\| ≈ 3.2–3.7, pelvis height stable around 0.68. `sim2sim_x2.py` also supports two fidelity tests: external-force disturbance (`I/J/K/L/U` + `1`–`5`) and IMU pitch bias (`--imu_pitch_bias`).
 
-### 实机 Sim2Real 部署
+### On-robot Sim2Real deployment
 
-需要 ROS2 + aimdk_msgs 环境（工控机路径）。先用 `deploy_to_board.sh` 把部署件 scp 到板子，再在板上按 FSM 流程跑：
+Requires a ROS2 + aimdk_msgs environment (the industrial-PC path). First use `deploy_to_board.sh` to scp the deployment files to the board, then run through the FSM flow on the board:
 
-| 步骤 | 命令 | 说明 |
+| Step | Command | Notes |
 |------|------|------|
-| Step 0 | `bash x2_deploy_pkg/deploy_to_board.sh <robot-user> <robot-ip>` | 一键同步部署件到板子 + 模型 md5 双校验 + 远端 env_check |
-| Step 0.5 | `ssh <robot-user>@<robot-ip> "aima em get-app mc"` | 确认 mc state：Running → 下一步 `stop-app mc`；Idle → `aima em start-app mc && sleep 2 && aima em stop-app mc` |
-| Step 1 | `python3 deploy_x2.py` | 进 FSM：阻尼 → 半蹲 → 站立 → RL 原地站稳（DAMPING/STANDUP 已并入状态机，无需独立测试脚本）|
-| Step 2 | `python3 deploy_x2.py` (按 W 开走) | RL 行走（首次 W 跳到 initial_cmd_vx=0.2，再按 W/S 加减速）|
-| 收场 | `ssh <robot-user>@<robot-ip> "aima em start-app mc"` | 启动机器人自带 MC，恢复正常业务态 |
+| Step 0 | `bash x2_deploy_pkg/deploy_to_board.sh <robot-user> <robot-ip>` | One-command sync of deploy files to the board + model md5 double-check + remote env_check |
+| Step 0.5 | `ssh <robot-user>@<robot-ip> "aima em get-app mc"` | Check mc state: Running → next `stop-app mc`; Idle → `aima em start-app mc && sleep 2 && aima em stop-app mc` |
+| Step 1 | `python3 deploy_x2.py` | Enter FSM: damping → half-squat → stand → RL stand-in-place (DAMPING/STANDUP folded into the state machine; no separate test scripts) |
+| Step 2 | `python3 deploy_x2.py` (press W to walk) | RL walking (first W jumps to initial_cmd_vx=0.2, then W/S to accel/decel) |
+| Teardown | `ssh <robot-user>@<robot-ip> "aima em start-app mc"` | Start the robot's built-in MC, restore normal operation |
 
-FSM 状态机（deploy_x2.py）：`WAITING → DAMPING → (Enter/Space) → JOINT_DEFAULT → STANDUP → (1.5s) → RL_ACTIVE`。阻尼软化、两段式站立均由状态机内部完成（用 `x2_config/joint_gains.yaml` 的 damping_kd / standup 增益）。
-键盘控制（RL_ACTIVE）：WASD=前后左右（首次 W 由 0 跳到 `initial_cmd_vx=0.2`，vx 限幅 [-0.3, 0.5]），QE=转向（±0.2），A/D 横移（±0.3），Space=原地站稳，Backspace=紧急回 DAMPING，Esc=退出。
-RC 手柄控制（可选）：启动加 `--enable_rc_proxy`，由原厂手柄摇杆替代键盘 WASD+QE 驱动 cmd_vx/vy/vyaw；手柄组合键也可推进 FSM（`L2+X`→JOINT_DEFAULT，`L2+↑`→STANDUP，`L1+R1+创造键`→回 DAMPING）。相关参数 `--rc_velocity_topic`（默认 `/aima/mc/locomotion/velocity`）、`--rc_timeout`（默认 0.5s，超时清零速度）。使用前需已停自带 MC 且原厂 RC 仍在运行。
-安全机制：阻尼启动、Cosine 插值站立、Action clip ±5.0、Action delta clip ±0.5、`DAMPING_KD=4.0`、倾倒兜底自动 ESTOP（部署 `GRAVITY_PITCH_LIMIT=1.0`，重力投影分量达上限约 90° 才触发，仅作极端兜底；sim2sim 用 0.72 约 46°）、Backspace 急停、Ctrl+C 安全退出。
+FSM (deploy_x2.py): `WAITING → DAMPING → (Enter/Space) → JOINT_DEFAULT → STANDUP → (1.5s) → RL_ACTIVE`. Damping softening and the two-stage stand-up are handled inside the state machine (using damping_kd / standup gains from `x2_config/joint_gains.yaml`).
+Keyboard control (RL_ACTIVE): WASD = move (first W jumps from 0 to `initial_cmd_vx=0.2`, vx clamped to [-0.3, 0.5]), QE = turn (±0.2), A/D = lateral (±0.3), Space = stand in place, Backspace = emergency return to DAMPING, Esc = exit.
+RC gamepad control (optional): add `--enable_rc_proxy` at launch to drive cmd_vx/vy/vyaw with the stock gamepad sticks instead of keyboard WASD+QE; gamepad combos also advance the FSM (`L2+X`→JOINT_DEFAULT, `L2+↑`→STANDUP, `L1+R1+Create button`→back to DAMPING). Params: `--rc_velocity_topic` (default `/aima/mc/locomotion/velocity`), `--rc_timeout` (default 0.5 s; zeroes velocity on timeout). Requires the built-in MC already stopped and the stock RC still running.
+Safety: damping start, cosine-interpolated stand-up, action clip ±5.0, action delta clip ±0.5, `DAMPING_KD=4.0`, tilt fallback auto-ESTOP (deploy `GRAVITY_PITCH_LIMIT=1.0`, triggers only when the gravity-projection component nears its ~90° limit — an extreme fallback only; sim2sim uses 0.72 ≈ 46°), Backspace e-stop, Ctrl+C safe exit.
 
 ---
 
-## 机器人配置
+## Robot Configuration
 
-> 以下参考表均经源码 / URDF / MJCF 实测核对，数值为核心参考，请勿擅改。
+> All reference tables below are cross-checked against source / URDF / MJCF; the values are core references — do not change arbitrarily.
 
-### 关节定义 (31 关节，29 个参与 RL)
+### Joint definitions (31 joints, 29 in RL)
 
-| 组 | 关节 | 数量 | Kp | Kd | effort |
+| Group | Joint | Count | Kp | Kd | effort |
 |----|------|------|----|----|--------|
-| 腿部 | hip_pitch | 2 | 120 | 5 | 120 |
-| 腿部 | hip_roll | 2 | 100 | 4 | 120 |
-| 腿部 | hip_yaw | 2 | 100 | 4 | 120 |
-| 腿部 | knee | 2 | 150 | 5 | 120 |
-| 脚踝 | ankle_pitch | 2 | 40 | 2 | 36 |
-| 脚踝 | ankle_roll | 2 | 40 | 2 | 24 |
-| 腰部 | waist_yaw | 1 | 40.18 | 2.56 | 120 |
-| 腰部 | waist_pitch/roll | 2 | 200 | 2 | 48 |
-| 肩/肘 | shoulder_*/elbow | 8 | 50 | 3 | 24-36 |
-| 手腕 | wrist_* | 6 | 20 | 2 | 4.8-24 |
-| 头部 | head_yaw/pitch | 2 | 0 | 2 | —（不参与 RL；KD=2 仅为 joint_gains.yaml 占位） |
+| Leg | hip_pitch | 2 | 120 | 5 | 120 |
+| Leg | hip_roll | 2 | 100 | 4 | 120 |
+| Leg | hip_yaw | 2 | 100 | 4 | 120 |
+| Leg | knee | 2 | 150 | 5 | 120 |
+| Ankle | ankle_pitch | 2 | 40 | 2 | 36 |
+| Ankle | ankle_roll | 2 | 40 | 2 | 24 |
+| Waist | waist_yaw | 1 | 40.18 | 2.56 | 120 |
+| Waist | waist_pitch/roll | 2 | 200 | 2 | 48 |
+| Shoulder/Elbow | shoulder_*/elbow | 8 | 50 | 3 | 24-36 |
+| Wrist | wrist_* | 6 | 20 | 2 | 4.8-24 |
+| Head | head_yaw/pitch | 2 | 0 | 2 | —(not in RL; KD=2 is only a joint_gains.yaml placeholder) |
 
-> KP/KD 单一真源 `x2_config/joint_gains.yaml`（`joint_gains.py` 加载），训练 `agibot.py` / sim2sim / 部署 `deploy_x2.py` 三方共用，改一处三方同步生效。其中 `rl_gains`（RL_ACTIVE + STANDUP 用）为**仿真值、非真机实测**，取得真机系统辨识值后改该 YAML 重训即可；`standup_gains`（JOINT_DEFAULT 用）与 `damping_kd` 为实测值。effort 来源于 X2 URDF / MJCF。
+> KP/KD single source of truth: `x2_config/joint_gains.yaml` (loaded by `joint_gains.py`), shared by training `agibot.py` / sim2sim / deploy `deploy_x2.py` — change once, all three stay in sync. `rl_gains` (used by RL_ACTIVE + STANDUP) are **simulation values, not hardware-measured**; after obtaining hardware system-identification values, edit that YAML and retrain. `standup_gains` (JOINT_DEFAULT) and `damping_kd` are measured values. effort comes from the X2 URDF / MJCF.
 
-### 观测量 (500 维)
+### Observations (500-dim)
 
-单帧 obs = 100 维 × 5 帧历史 = 500 维：
+Single-frame obs = 100 dims × 5-frame history = 500 dims:
 
-| 观测项 | 维度 | scale | 来源 |
+| Obs term | Dim | scale | Source |
 |--------|------|-------|------|
-| base_ang_vel | 3 | 0.25 | IMU 陀螺仪 |
-| projected_gravity | 3 | 1.0 | IMU 加速度计 |
-| velocity_commands | 3 | 1.0 | 遥控器/上位机 |
-| joint_pos_rel | 31 | 1.0 | 编码器（相对默认位置） |
-| joint_vel_rel | 31 | 0.05 | 编码器 |
-| last_action | 29 | 1.0 | 自身记忆 |
+| base_ang_vel | 3 | 0.25 | IMU gyroscope |
+| projected_gravity | 3 | 1.0 | IMU accelerometer |
+| velocity_commands | 3 | 1.0 | gamepad / host |
+| joint_pos_rel | 31 | 1.0 | encoder (relative to default position) |
+| joint_vel_rel | 31 | 0.05 | encoder |
+| last_action | 29 | 1.0 | self-memory |
 
-History 拼接方式：per-term（每个 obs term 独立维护 CircularBuffer，oldest first）。
+History concatenation: per-term (each obs term keeps its own CircularBuffer, oldest first).
 
-### 动作空间 (29 维)
+### Action space (29-dim)
 
 `target_pos = action × 0.25 + default_pos`
 
-| 环境 | sim_dt | PD 频率 | decimation | 策略频率 |
+| Environment | sim_dt | PD freq | decimation | Policy freq |
 |------|--------|---------|------------|---------|
-| Isaac Lab 训练 | 0.005s | 200 Hz | 4 | 50 Hz |
+| Isaac Lab training | 0.005s | 200 Hz | 4 | 50 Hz |
 | MuJoCo Sim2Sim | 0.001s | 1000 Hz | 20 | 50 Hz |
-| 真机 | ~0.001s | ~1000 Hz（驱动器内环） | 下发 200 Hz（`CONTROL_DT=0.005`） | 50 Hz |
+| Real robot | ~0.001s | ~1000 Hz (driver inner loop) | 200 Hz command (`CONTROL_DT=0.005`) | 50 Hz |
 
-### Isaac Lab 关节排序
+### Isaac Lab joint ordering
 
-URDF pattern matching 产生交错排列（left/right 交替），与 URDF 定义顺序不同：
+URDF pattern matching produces an interleaved order (left/right alternating), different from the URDF definition order:
 
-| idx | 关节 | idx | 关节 | idx | 关节 |
+| idx | Joint | idx | Joint | idx | Joint |
 |-----|------|-----|------|-----|------|
 | 0 | L_hip_pitch | 11 | head_yaw | 21 | L_shoulder_yaw |
 | 1 | R_hip_pitch | 12 | L_shoulder_pitch | 22 | R_shoulder_yaw |
@@ -162,116 +160,116 @@ URDF pattern matching 产生交错排列（left/right 交替），与 URDF 定�
 | 9 | L_knee | 20 | R_ankle_roll | 30 | R_wrist_roll |
 | 10 | R_knee | | | | |
 
-Action = 去除 idx 11 (head_yaw) 和 idx 16 (head_pitch)，剩余 29 个。
+Action = drop idx 11 (head_yaw) and idx 16 (head_pitch), leaving 29.
 
-### 训练配方（关键 reward 权重）
+### Training recipe (key reward weights)
 
-在 `velocity_env_cfg.py` 配置，复用 unitree_rl_lab 的 mdp：
+Configured in `velocity_env_cfg.py`, reusing unitree_rl_lab's mdp:
 
-| 项 | 取值 | 作用 |
+| Item | Value | Purpose |
 |---|------|------|
-| `track_lin_vel_xy`（std） | √0.1 ≈ 0.316 | 线速度跟踪（std 越小越严，利于低速） |
-| `track_ang_vel_z` | 1.0 | 转向角速度跟踪 |
-| `base_angular_velocity` | −0.15 | 抑制躯干晃动 |
-| `action_rate` | −0.1 | 平滑动作、抑制抖动 |
-| `joint_deviation_arms` | −0.3 | 约束手臂、减少无关摆动 |
-| `base_height`（target） | 0.68 | 目标骨盆站立高度 |
-| 终止 `base_height`（min） | 0.3 | 骨盆低于此高度判摔倒、提前终止 |
+| `track_lin_vel_xy` (std) | √0.1 ≈ 0.316 | Linear-velocity tracking (smaller std = stricter, helps low-speed) |
+| `track_ang_vel_z` | 1.0 | Yaw-rate tracking |
+| `base_angular_velocity` | −0.15 | Suppress torso sway |
+| `action_rate` | −0.1 | Smooth actions, suppress jitter |
+| `joint_deviation_arms` | −0.3 | Constrain arms, reduce irrelevant swing |
+| `base_height` (target) | 0.68 | Target pelvis standing height |
+| Termination `base_height` (min) | 0.3 | Below this height = fall, early termination |
 
-其余 reward 项沿用 mdp 默认。X2 配方在重力投影观测上加入训练期 IMU pitch 偏置域随机化（本地 mdp 扩展 `projected_gravity_with_bias`）。批量扫权重用 `rl/train/batch_train.py`（顶部 `EXPERIMENTS` 列表，每组 `MAX_ITER=40000`）。
+Other reward terms keep the mdp defaults. The X2 recipe adds training-time IMU pitch-bias domain randomization on the projected-gravity observation (local mdp extension `projected_gravity_with_bias`). Sweep weights in batch with `rl/train/batch_train.py` (`EXPERIMENTS` list at the top, `MAX_ITER=40000` per group).
 
 ---
 
-## 技术架构
+## Technical Architecture
 
-- **rsl_rl 5.0 适配**：Actor/Critic 是独立的 `MLPModel`（`RslRlMLPModelCfg`）；ONNX 导出用 `MLPModel.as_onnx()` 内置方法；需 `handle_deprecated_rsl_rl_cfg()` 处理旧版兼容。
-- **Obs History 拼接**：Isaac Lab 用 **per-term history**——每个 obs term 独立维护 `CircularBuffer`（oldest first），`flatten_history_dim=True` 时 reshape 为 `(batch, history_len * dim)`，最终 cat 拼接。
-- **Isaac Lab 关节排序**：URDF regex pattern matching 展开产生交错排列，固化在 `deploy_x2.py` 的 `ISAACLAB_JOINT_ORDER/ACTION_JOINT_ORDER`。
-- **ROS2 Topic 接口**：
+- **rsl_rl 5.0 adaptation**: Actor/Critic are separate `MLPModel` (`RslRlMLPModelCfg`); ONNX export uses the built-in `MLPModel.as_onnx()`; requires `handle_deprecated_rsl_rl_cfg()` for legacy compatibility.
+- **Obs history concatenation**: Isaac Lab uses **per-term history** — each obs term keeps its own `CircularBuffer` (oldest first); with `flatten_history_dim=True` it is reshaped to `(batch, history_len * dim)` and finally concatenated.
+- **Isaac Lab joint ordering**: URDF regex pattern-matching expansion produces the interleaved order, hard-coded in `deploy_x2.py`'s `ISAACLAB_JOINT_ORDER/ACTION_JOINT_ORDER`.
+- **ROS2 topic interface**:
 
-| Topic | 类型 | 方向 | 说明 |
+| Topic | Type | Direction | Notes |
 |-------|------|------|------|
-| `/aima/hal/joint/{leg,waist,arm,head}/state` | `JointStateArray` | 订阅 | 关节状态 |
-| `/aima/hal/joint/{leg,waist,arm,head}/command` | `JointCommandArray` | 发布 | 关节指令 |
-| `/aima/hal/imu/torso/state` | `sensor_msgs/Imu` | 订阅 | 躯干 IMU（torso topic = 髋部/骨盆，训练用） |
+| `/aima/hal/joint/{leg,waist,arm,head}/state` | `JointStateArray` | subscribe | joint states |
+| `/aima/hal/joint/{leg,waist,arm,head}/command` | `JointCommandArray` | publish | joint commands |
+| `/aima/hal/imu/torso/state` | `sensor_msgs/Imu` | subscribe | torso IMU (the "torso" topic is actually at the hip/pelvis, used in training) |
 
-QoS：state 订阅 `BEST_EFFORT`，command 发布 `RELIABLE`；`_sensors_ready()` 仅要求 leg/waist/arm 三组 joint state + IMU 就绪（head 非必需）。`deploy_x2.py` 用 rclpy 直接收发 topic，不用 `ros2 service call`（在 X2 上会无响应）。
+QoS: state subscriptions use `BEST_EFFORT`, command publishers use `RELIABLE`; `_sensors_ready()` only requires the leg/waist/arm joint states + IMU to be ready (head not required). `deploy_x2.py` sends/receives topics directly via rclpy, not `ros2 service call` (which is unresponsive on X2).
 
 ---
 
-## 目录结构
+## Directory Structure
 
 ```
 mc-rl/
-├── README.md                    ← 本文件（概述 / 参考 / 索引）
+├── README.md                    ← this file (overview / reference / index)
 │
-├── rl/                          ← 训练 / 仿真验证
-│   ├── agibot_rl_lab/           ← 灵犀 X2 训练扩展包（IsaacLab extension，pip install -e）
+├── rl/                          ← training / simulation validation
+│   ├── agibot_rl_lab/           ← AgiBot X2 training extension package (IsaacLab extension, pip install -e)
 │   │   ├── scripts/rsl_rl/
-│   │   │   ├── train.py         ← 训练入口
-│   │   │   ├── play.py          ← 推理 + ONNX 导出
-│   │   │   └── cli_args.py      ← 训练 / 推理命令行参数
+│   │   │   ├── train.py         ← training entry point
+│   │   │   ├── play.py          ← inference + ONNX export
+│   │   │   └── cli_args.py      ← training / inference CLI args
 │   │   └── source/agibot_rl_lab/agibot_rl_lab/
-│   │       ├── assets/robots/agibot.py                              ← X2 ArticulationCfg（KP/KD/effort）
-│   │       ├── tasks/locomotion/robots/x2/29dof/velocity_env_cfg.py ← 训练环境配置（reward/obs/termination）
-│   │       └── tasks/locomotion/agents/rsl_rl_ppo_cfg.py            ← X2 PPO（rsl_rl 5.0 MLPModel）
-│   │       （日志输出 rl/agibot_rl_lab/logs/...，本地 gitignore）
+│   │       ├── assets/robots/agibot.py                              ← X2 ArticulationCfg (KP/KD/effort)
+│   │       ├── tasks/locomotion/robots/x2/29dof/velocity_env_cfg.py ← training env config (reward/obs/termination)
+│   │       └── tasks/locomotion/agents/rsl_rl_ppo_cfg.py            ← X2 PPO (rsl_rl 5.0 MLPModel)
+│   │       (logs output to rl/agibot_rl_lab/logs/..., gitignored locally)
 │   ├── sim2sim/
-│   │   └── sim2sim_x2.py        ← MuJoCo Sim2Sim 验证（viewer/record/保真度测试台）
+│   │   └── sim2sim_x2.py        ← MuJoCo Sim2Sim validation (viewer/record/fidelity test bench)
 │   └── train/
-│       ├── batch_train.py       ← 无人值守批量训练（多组 reward 权重顺序跑）
-│       └── export_best.py       ← 从 tensorboard 选 mean_reward 最高的 checkpoint 并导出 ONNX+JIT
+│       ├── batch_train.py       ← unattended batch training (runs multiple reward-weight sets in sequence)
+│       └── export_best.py       ← pick highest mean_reward checkpoint from tensorboard and export ONNX+JIT
 │
-├── x2_deploy_pkg/               ← 实机部署包（scp 到板子的运行件；同时下发 x2_config/）
-│   ├── deploy_x2.py             ← 实机部署（ROS2 FSM，500 Hz；DAMPING/STANDUP 阶段 + 可选 RC 手柄接入）
-│   ├── env_check.sh             ← 部署前环境自检（含可选 RC 自检）
-│   ├── deploy_to_board.sh       ← 一键部署：scp + 模型 md5 双校验 + 远端 env_check
-│   └── models/policy.onnx       ← 部署模型
+├── x2_deploy_pkg/               ← on-robot deployment package (runtime files scp'd to the board; also ships x2_config/)
+│   ├── deploy_x2.py             ← on-robot deploy (ROS2 FSM, 500 Hz; DAMPING/STANDUP stages + optional RC gamepad)
+│   ├── env_check.sh             ← pre-deploy environment self-check (incl. optional RC checks)
+│   ├── deploy_to_board.sh       ← one-command deploy: scp + model md5 double-check + remote env_check
+│   └── models/policy.onnx       ← deployment model
 │
-├── x2_config/                   ← 共享配置层（增益 / 策略常量 / 键盘 / sim & deploy 配置；deploy 时随包下发）
-│   ├── joint_gains.py           ← 增益加载器（agibot.py / deploy_x2.py / sim2sim 共用）
-│   ├── joint_gains.yaml         ← rl/standup 增益 + damping_kd（单一真源）
+├── x2_config/                   ← shared config layer (gains / policy constants / keyboard / sim & deploy config; shipped with the deploy package)
+│   ├── joint_gains.py           ← gain loader (shared by agibot.py / deploy_x2.py / sim2sim)
+│   ├── joint_gains.yaml         ← rl/standup gains + damping_kd (single source of truth)
 │   ├── qos_override.yaml        ← rosbag QoS override
-│   ├── shared/                  ← sim2sim 与 deploy 共用
-│   │   ├── policy_defs.py       ← 关节序 / 默认位姿 / obs 规格 / scale & clip 常量
-│   │   └── keyboard.py          ← 键盘 teleop 底座（KeyListener + 速度步进）
+│   ├── shared/                  ← shared by sim2sim and deploy
+│   │   ├── policy_defs.py       ← joint order / default pose / obs spec / scale & clip constants
+│   │   └── keyboard.py          ← keyboard teleop base (KeyListener + velocity stepping)
 │   ├── sim/
-│   │   └── sim_config.py        ← MuJoCo 路径 / 关节序 / sim-only 标量（sim2sim 用）
+│   │   └── sim_config.py        ← MuJoCo paths / joint order / sim-only scalars (used by sim2sim)
 │   └── deploy/
-│       ├── deploy_config.py     ← ROS/HAL 话题映射 + deploy-only 标量
-│       └── rc_control_proxy.py  ← RC 手柄接入（订阅速度 + 伪装 SetMcAction/GetMcAction 服务替身）
+│       ├── deploy_config.py     ← ROS/HAL topic mapping + deploy-only scalars
+│       └── rc_control_proxy.py  ← RC gamepad bridge (subscribes velocity + impersonates SetMcAction/GetMcAction service shims)
 │
 ├── third_party/
-│   └── unitree_rl_lab/          ← 宇树训练框架（submodule，只读，钉 4960b84；X2 复用其 mdp）
+│   └── unitree_rl_lab/          ← Unitree training framework (submodule, read-only, pinned 4960b84; X2 reuses its mdp)
 │
 └── x2_urdf/                     ← X2 URDF + MuJoCo XML
 ```
 
 ---
 
-## 环境依赖
+## Environment Dependencies
 
-两套**互斥**环境（根因：ROS2 Humble 绑定系统 Python 3.10，IsaacLab 要求 Python 3.11，无法共存于同一解释器）：
+Two **mutually exclusive** environments (root cause: ROS2 Humble binds system Python 3.10 while IsaacLab requires Python 3.11 — they cannot coexist in one interpreter):
 
-- **训练机**（conda `isaaclab`，Python 3.11）：IsaacSim 5.1.0 + IsaacLab 2.3.2 + rsl_rl 5.0.1 + MuJoCo ≥3.0 + PyTorch(CUDA) + onnxruntime，NVIDIA 驱动 ≥580、RTX 5090。跑训练 / 导出 / sim2sim。
-- **部署机**（系统 Python 3.10，不装 conda/IsaacLab）：ROS2 Humble + aimdk_msgs + onnxruntime ≥1.16 + numpy。跑 `deploy_x2.py`。
+- **Training machine** (conda `isaaclab`, Python 3.11): IsaacSim 5.1.0 + IsaacLab 2.3.2 + rsl_rl 5.0.1 + MuJoCo ≥3.0 + PyTorch(CUDA) + onnxruntime, NVIDIA driver ≥580, RTX 5090. Runs training / export / sim2sim.
+- **Deployment machine** (system Python 3.10, no conda/IsaacLab): ROS2 Humble + aimdk_msgs + onnxruntime ≥1.16 + numpy. Runs `deploy_x2.py`.
 
-两套环境唯一的传递产物是导出的 `x2_deploy_pkg/models/policy.onnx`（训练机产出、部署机加载）。部署前环境自检见 `x2_deploy_pkg/env_check.sh`。
+The only artifact passed between the two environments is the exported `x2_deploy_pkg/models/policy.onnx` (produced on the training machine, loaded on the deployment machine). Pre-deploy self-check: `x2_deploy_pkg/env_check.sh`.
 
 ---
 
-## 许可证与第三方组件
+## License and Third-Party Components
 
-本项目以 **Apache License 2.0** 授权，全文见根目录 [LICENSE](LICENSE)。
+This project is licensed under the **Apache License 2.0**; full text in [LICENSE](LICENSE) at the repo root.
 
-Copyright 2026 AgiBot（灵犀）。*（发布主体/版权归属以公司最终确认为准。）*
+Copyright 2026 AgiBot. *(Publishing entity / copyright attribution subject to the company's final confirmation.)*
 
-本仓库包含或派生自以下第三方组件，各组件以其目录内的许可证声明为准：
+This repository contains or derives from the following third-party components; each is governed by the license declaration within its own directory:
 
-| 组件 | 许可证 | 说明 |
+| Component | License | Notes |
 |------|--------|------|
-| `third_party/unitree_rl_lab/`（submodule） | Apache-2.0 | 宇树 [unitree_rl_lab](https://github.com/unitreerobotics/unitree_rl_lab)（钉 4960b84，只读），见 `third_party/unitree_rl_lab/LICENCE` |
-| `rl/agibot_rl_lab/` | Apache-2.0 | 灵犀 X2 扩展包；其 scripts/PPO 派生自上述宇树 unitree_rl_lab |
-| IsaacLab（训练依赖） | BSD-3-Clause | 见 `third_party/unitree_rl_lab/doc/licenses/isaaclab-license.txt` |
-| ONNX Runtime | MIT | 见 `third_party/unitree_rl_lab/doc/licenses/onnxruntime-license.txt`；运行时二进制不入库，用 `third_party/unitree_rl_lab/deploy/thirdparty/fetch_onnxruntime.sh` 下载 |
-| `x2_urdf/` | — | 灵犀 X2 机器人 URDF 资产 |
+| `third_party/unitree_rl_lab/` (submodule) | Apache-2.0 | Unitree [unitree_rl_lab](https://github.com/unitreerobotics/unitree_rl_lab) (pinned 4960b84, read-only); see `third_party/unitree_rl_lab/LICENCE` |
+| `rl/agibot_rl_lab/` | Apache-2.0 | AgiBot X2 extension package; its scripts/PPO derive from Unitree's unitree_rl_lab above |
+| IsaacLab (training dependency) | BSD-3-Clause | see `third_party/unitree_rl_lab/doc/licenses/isaaclab-license.txt` |
+| ONNX Runtime | MIT | see `third_party/unitree_rl_lab/doc/licenses/onnxruntime-license.txt`; runtime binaries are not committed — fetch via `third_party/unitree_rl_lab/deploy/thirdparty/fetch_onnxruntime.sh` |
+| `x2_urdf/` | — | AgiBot X2 robot URDF assets |

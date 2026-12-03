@@ -35,6 +35,7 @@ from isaaclab.utils.noise import UniformNoiseCfg as Unoise
 from isaaclab_tasks.core.velocity.velocity_env_cfg import RoughPhysicsCfg
 
 from . import mdp
+from .joint_order import ACTION_JOINT_ORDER, OBS_JOINT_ORDER
 from .robot import X2_29DOF_CFG
 
 FLAT_TERRAIN_CFG = terrain_gen.TerrainGeneratorCfg(
@@ -52,24 +53,8 @@ FLAT_TERRAIN_CFG = terrain_gen.TerrainGeneratorCfg(
 
 FOOT_BODIES = ".*ankle_roll.*"
 
-ACTION_JOINTS = [
-    ".*_hip_pitch_joint",
-    ".*_hip_roll_joint",
-    ".*_hip_yaw_joint",
-    ".*_knee_joint",
-    ".*_ankle_pitch_joint",
-    ".*_ankle_roll_joint",
-    "waist_yaw_joint",
-    "waist_pitch_joint",
-    "waist_roll_joint",
-    ".*_shoulder_pitch_joint",
-    ".*_shoulder_roll_joint",
-    ".*_shoulder_yaw_joint",
-    ".*_elbow_joint",
-    ".*_wrist_yaw_joint",
-    ".*_wrist_pitch_joint",
-    ".*_wrist_roll_joint",
-]
+# Joint selections pinned to AgiBot's policy_defs.py order (what sim2sim and deploy expect).
+OBS_JOINTS = SceneEntityCfg("robot", joint_names=list(OBS_JOINT_ORDER), preserve_order=True)
 
 
 @configclass
@@ -205,7 +190,11 @@ class CommandsCfg:
 @configclass
 class ActionsCfg:
     JointPositionAction = mdp.JointPositionActionCfg(
-        asset_name="robot", joint_names=ACTION_JOINTS, scale=0.25, use_default_offset=True
+        asset_name="robot",
+        joint_names=list(ACTION_JOINT_ORDER),
+        preserve_order=True,
+        scale=0.25,
+        use_default_offset=True,
     )
 
 
@@ -220,8 +209,12 @@ class ObservationsCfg:
             noise=Unoise(n_min=-0.05, n_max=0.05),
         )
         velocity_commands = ObsTerm(func=mdp.generated_commands, params={"command_name": "base_velocity"})
-        joint_pos_rel = ObsTerm(func=mdp.joint_pos_rel, noise=Unoise(n_min=-0.01, n_max=0.01))
-        joint_vel_rel = ObsTerm(func=mdp.joint_vel_rel, scale=0.05, noise=Unoise(n_min=-1.5, n_max=1.5))
+        joint_pos_rel = ObsTerm(
+            func=mdp.joint_pos_rel, params={"asset_cfg": OBS_JOINTS}, noise=Unoise(n_min=-0.01, n_max=0.01)
+        )
+        joint_vel_rel = ObsTerm(
+            func=mdp.joint_vel_rel, params={"asset_cfg": OBS_JOINTS}, scale=0.05, noise=Unoise(n_min=-1.5, n_max=1.5)
+        )
         last_action = ObsTerm(func=mdp.last_action)
 
         def __post_init__(self):
@@ -237,8 +230,8 @@ class ObservationsCfg:
         base_ang_vel = ObsTerm(func=mdp.base_ang_vel, scale=0.25)
         projected_gravity = ObsTerm(func=mdp.projected_gravity)
         velocity_commands = ObsTerm(func=mdp.generated_commands, params={"command_name": "base_velocity"})
-        joint_pos_rel = ObsTerm(func=mdp.joint_pos_rel)
-        joint_vel_rel = ObsTerm(func=mdp.joint_vel_rel, scale=0.05)
+        joint_pos_rel = ObsTerm(func=mdp.joint_pos_rel, params={"asset_cfg": OBS_JOINTS})
+        joint_vel_rel = ObsTerm(func=mdp.joint_vel_rel, params={"asset_cfg": OBS_JOINTS}, scale=0.05)
         last_action = ObsTerm(func=mdp.last_action)
 
         def __post_init__(self):

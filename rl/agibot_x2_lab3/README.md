@@ -34,4 +34,5 @@ Logs and checkpoints: `~/robot/IsaacLab/logs/rsl_rl/x2_velocity/`.
 
 - Collision cylinders in the URDF stay cylinders: Isaac Lab 3.0's URDF importer dropped `replace_cylinders_with_capsules`.
 - Isaac Lab 3.0 nests robot links (`Robot/Geometry/pelvis/.../torso_link`). The contact sensor still finds all of them (3.0 searches the whole subtree); the unused height scanner was removed.
+- Observations and actions use the joint order in `x2_config/shared/policy_defs.py` (3.0 lists the head joints in a different place), so policies stay compatible with sim2sim and deploy.
 - Test every exported `policy.onnx` in MuJoCo (`~/x2/run_sim.sh --onnx ...`) before the real robot.

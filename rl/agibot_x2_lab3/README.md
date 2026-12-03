@@ -7,7 +7,7 @@ Rewards, observations, gains and the robot model are AgiBot's. The URDF and `x2_
 
 ```bash
 cd ~/robot/IsaacLab
-./isaaclab.sh -p -m pip install -e ~/robot/mc-rl/rl/agibot_x2_lab3
+./isaaclab.sh -p -m pip install -e ~/robot/x2-training/rl/agibot_x2_lab3
 ```
 
 ## 2. Short test (about 10 minutes)
@@ -33,5 +33,5 @@ Logs and checkpoints: `~/robot/IsaacLab/logs/rsl_rl/x2_velocity/`.
 ## Known differences from the 2.3.2 original
 
 - Collision cylinders in the URDF stay cylinders: Isaac Lab 3.0's URDF importer dropped `replace_cylinders_with_capsules`.
-- Contact sensor watches direct robot links only (`Robot/[^/]*`), as Isaac Lab 3.0's own tasks do.
+- Isaac Lab 3.0 nests robot links (`Robot/Geometry/pelvis/.../torso_link`). The contact sensor still finds all of them (3.0 searches the whole subtree); the unused height scanner was removed.
 - Test every exported `policy.onnx` in MuJoCo (`~/x2/run_sim.sh --onnx ...`) before the real robot.

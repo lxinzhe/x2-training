@@ -25,7 +25,7 @@ from isaaclab.managers import RewardTermCfg as RewTerm
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.managers import TerminationTermCfg as DoneTerm
 from isaaclab.scene import InteractiveSceneCfg
-from isaaclab.sensors import ContactSensorCfg, RayCasterCfg, patterns
+from isaaclab.sensors import ContactSensorCfg
 from isaaclab.sim import SimulationCfg
 from isaaclab.terrains import TerrainImporterCfg
 from isaaclab.utils import configclass
@@ -96,15 +96,9 @@ class X2SceneCfg(InteractiveSceneCfg):
 
     robot: ArticulationCfg = X2_29DOF_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
 
-    height_scanner = RayCasterCfg(
-        prim_path="{ENV_REGEX_NS}/Robot/torso_link",
-        offset=RayCasterCfg.OffsetCfg(pos=(0.0, 0.0, 20.0)),
-        ray_alignment="yaw",
-        pattern_cfg=patterns.GridPatternCfg(resolution=0.1, size=[1.6, 1.0]),
-        debug_vis=False,
-        mesh_prim_paths=["/World/ground"],
-        global_world_only=True,
-    )
+    # No height scanner: X2's flat-ground task never reads it, and Isaac Lab 3.0 nests
+    # robot links (Robot/Geometry/pelvis/.../torso_link), so Robot/torso_link does not exist.
+    # The contact sensor below still finds every link: 3.0 searches the whole subtree.
     contact_forces = ContactSensorCfg(prim_path="{ENV_REGEX_NS}/Robot/[^/]*", history_length=3, track_air_time=True)
 
     sky_light = AssetBaseCfg(
@@ -367,7 +361,6 @@ class X2VelocityEnvCfg(ManagerBasedRLEnvCfg):
         self.sim.physics_material = self.scene.terrain.physics_material
 
         self.scene.contact_forces.update_period = self.sim.dt
-        self.scene.height_scanner.update_period = self.decimation * self.sim.dt
 
         generator = self.scene.terrain.terrain_generator
         if generator is not None:
